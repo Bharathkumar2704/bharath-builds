@@ -10,11 +10,15 @@ export function escapeHtml(str: string) {
     .replace(/'/g, "&#039;");
 }
 
-function makeMarked() {
+function makeMarked(safe = false) {
   const usedIds = new Map<string, number>();
   return new Marked({
     gfm: true,
     renderer: {
+      // In safe mode (chatbot answers) raw HTML is shown as text, never run.
+      html(token) {
+        return safe ? escapeHtml(token.text) : token.text;
+      },
       code(token) {
         const info = (token.lang || "").trim().toLowerCase();
         const src = encodeURIComponent(token.text);
@@ -36,12 +40,14 @@ function makeMarked() {
         return `<h${token.depth} id="${id}">${text}</h${token.depth}>`;
       },
       image(token) {
+        if (safe) return escapeHtml(token.text || "");
         const alt = escapeHtml(token.text || "");
         const title = token.title ? ` title="${escapeHtml(token.title)}"` : "";
         return `<img src="${escapeHtml(token.href)}" alt="${alt}"${title} loading="lazy" />`;
       },
       link(token) {
         const text = this.parser.parseInline(token.tokens);
+        if (safe && !/^(https?:\/\/|\/|#|mailto:)/i.test(token.href)) return text;
         const external = /^https?:\/\//.test(token.href);
         return `<a href="${escapeHtml(token.href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${text}</a>`;
       },
@@ -50,8 +56,8 @@ function makeMarked() {
 }
 
 /** Markdown -> HTML. Mermaid and runnable Python blocks become placeholders that ArticleBody hydrates. */
-export function renderMarkdown(md: string) {
-  return makeMarked().parse(md || "", { async: false }) as string;
+export function renderMarkdown(md: string, opts: { safe?: boolean } = {}) {
+  return makeMarked(opts.safe).parse(md || "", { async: false }) as string;
 }
 
 export function extractHeadings(md: string) {

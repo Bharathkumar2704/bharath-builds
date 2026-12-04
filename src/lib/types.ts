@@ -25,6 +25,8 @@ export interface EntryMeta {
   status?: string;
   github?: string;
   demo?: string;
+  video?: string;
+  screenshots?: string[];
   // derived
   readTime?: string;
   diagrams?: number;
@@ -42,3 +44,6 @@ export function entryUrl(e: Pick<EntryMeta, "type" | "slug">) {
 export function entryPath(type: EntryType, slug: string) {
   return `content/${type === "blog" ? "blogs" : "projects"}/${slug}.md`;
 }
+
+/** Shared name so the card thumbnail animates into the article cover. */
+export const coverName = (e: Pick<EntryMeta, "type" | "slug">) => `cover-${e.type}-${e.slug}`;

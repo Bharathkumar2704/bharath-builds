@@ -68,3 +68,27 @@ html, body { background: #090d16; }
 .mermaid-block p { margin: 0 !important; line-height: 1.5 !important; color: inherit; }
 .mermaid-block foreignObject { overflow: visible; }
 .mermaid-block .nodeLabel, .mermaid-block .edgeLabel { line-height: 1.5; }
+
+/* ---------- Motion ---------- */
+@keyframes drift { 0%,100% { transform: translate(0,0) } 50% { transform: translate(30px,-20px) } }
+.animate-drift { animation: drift 14s ease-in-out infinite; }
+.animate-drift-slow { animation: drift 20s ease-in-out infinite reverse; }
+@keyframes pulseSlow { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
+.animate-pulse-slow { animation: pulseSlow 4s ease-in-out infinite; }
+
+/* Page-to-page transitions (thumbnail grows into the article cover) */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.35s; }
+::view-transition-group(*) { animation-duration: 0.45s; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-drift, .animate-drift-slow, .animate-pulse-slow { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Reading progress bar */
+.progress-bar { transform-origin: 0 50%; }
+
+/* Chat answers: tighter spacing */
+.prose-chat p { margin-bottom: 0.6rem; line-height: 1.65; }
+.prose-chat p:last-child { margin-bottom: 0; }
+.prose-chat h2, .prose-chat h3 { font-size: 0.95rem; margin-top: 0.8rem; border: 0; padding: 0; }

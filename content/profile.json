@@ -1,0 +1,96 @@
+{
+  "name": "Bharathkumar Ayyadurai",
+  "initials": "BA",
+  "title": "Data Engineer · AI Engineering",
+  "location": "Chennai, India",
+  "openToWork": {
+    "enabled": true,
+    "text": "Open to Data Engineer and AI Engineer roles"
+  },
+  "headline": "I build cloud data platforms, and the AI systems that run on them.",
+  "intro": "Data Engineer with 4+ years of experience building cloud-native data platforms and ETL/ELT pipelines on AWS and Databricks. I write about data analysis, data engineering, system design and AWS, and I build AI projects on top of a solid data foundation.",
+  "avatar": "/images/avatar.jpg",
+  "portrait": "/images/portrait.jpg",
+  "cv": "/cv/Bharathkumar-Ayyadurai-CV.pdf",
+  "links": {
+    "linkedin": "https://www.linkedin.com/in/bharathkumar-ayyadurai-612607158/",
+    "github": "https://github.com/Bharathkumar2704",
+    "email": "a.bharath98@gmail.com"
+  },
+  "stats": [
+    { "value": "4+", "label": "Years in data" },
+    { "value": "20+", "label": "Production pipelines" },
+    { "value": "30+", "label": "Lakehouse tables" },
+    { "value": "MSc", "label": "Big Data & HPC" }
+  ],
+  "about": [
+    "I'm a Data Engineer based in Chennai with 4+ years of experience across Python, SQL, PySpark, AWS and Databricks, plus Airflow, dbt, Snowflake and data architecture.",
+    "My work centres on lakehouse design, Spark optimisation, data quality and production orchestration. I also build ML workloads with Scikit-learn, XGBoost and MLflow, and I'm now focused on AI engineering: agents, RAG and evaluation on top of reliable data.",
+    "The rule I follow in every project: models, simulators and rules engines compute the numbers; the LLM orchestrates, retrieves and explains. Every project ships with an eval set."
+  ],
+  "skills": [
+    { "group": "Data Engineering", "items": ["Python", "SQL", "PySpark", "ETL/ELT", "Data Quality", "Data Architecture"] },
+    { "group": "Cloud & Platforms", "items": ["AWS", "Databricks", "Snowflake"] },
+    { "group": "Orchestration & Analytics", "items": ["Apache Airflow", "dbt", "Power BI"] },
+    { "group": "Engineering & MLOps", "items": ["Docker", "Terraform", "MLflow"] },
+    { "group": "Machine Learning", "items": ["Scikit-learn", "XGBoost", "Time-Series Analysis", "Anomaly Detection", "PyTorch"] },
+    { "group": "AI Engineering", "items": ["Claude API", "RAG", "Agents", "MCP", "Evals"] }
+  ],
+  "experience": [
+    {
+      "role": "Data Engineer",
+      "company": "Freelance",
+      "period": "Sep 2025 – Feb 2026",
+      "points": [
+        "Architected cloud-native ETL/ELT pipelines with Python, PySpark, Databricks and AWS for analytics and ML workloads.",
+        "Designed a Databricks Medallion (Bronze/Silver/Gold) architecture supporting 30+ production tables and 10+ pipelines.",
+        "Optimised Spark jobs (partitioning, broadcast joins, shuffle tuning), reducing runtime by ~30%.",
+        "Implemented data-quality validation and SCD-based change tracking, reducing data-quality incidents by ~20–25%.",
+        "Built a 3D U-Net in PyTorch for liver and tumour segmentation from CT scans."
+      ]
+    },
+    {
+      "role": "Data Engineer",
+      "company": "Tapestry",
+      "period": "Feb 2023 – Aug 2025",
+      "points": [
+        "Built 20+ ETL/ELT pipelines with Python, SQL, PySpark and Databricks, integrating 5+ enterprise sources (ERP, supplier, sales, inventory).",
+        "Designed star-schema models and SCD Type 2 dimensions for analytics and ML.",
+        "Implemented AWS Glue/S3 data-quality checks catching ~90% of anomalies before the Snowflake load.",
+        "Orchestrated dbt + Airflow pipelines, reducing failures by ~30%.",
+        "Built stockout-prediction models (XGBoost, Random Forest, Gradient Boosting) 2–3 weeks ahead with ~80–85% accuracy."
+      ]
+    },
+    {
+      "role": "MSc, Big Data and High-Performance Computing",
+      "company": "University of Liverpool",
+      "period": "Oct 2020 – Oct 2022",
+      "points": [
+        "Dissertation: a deep CNN desktop app (Python, PyQt, TensorFlow) to detect bio-energy sources in images."
+      ]
+    },
+    {
+      "role": "Data Analytical Engineer",
+      "company": "Integra Software Services",
+      "period": "Jul 2019 – Aug 2020",
+      "points": [
+        "Built Python/PySpark pipelines on AWS S3, Glue and EMR processing 10+ GB across 500+ households/meters.",
+        "Applied STL, Isolation Forest, One-Class SVM and K-Means for time-series anomaly detection and segmentation.",
+        "Built an NLP chatbot (NLTK) improving intent accuracy by 32% over keyword matching."
+      ]
+    },
+    {
+      "role": "Bachelor's, Computer Science",
+      "company": "SRM University",
+      "period": "Jun 2015 – May 2019",
+      "points": ["Built a real-time webcam motion-detection system using frame differencing."]
+    }
+  ],
+  "certifications": [
+    { "name": "Global Certificate in Data Science & AI", "issuer": "Accredian" },
+    { "name": "Machine Learning (Stanford)", "issuer": "Coursera" },
+    { "name": "IBM Data Science Specialization", "issuer": "Coursera" },
+    { "name": "Google Advanced Data Analytics Professional Certificate", "issuer": "Google" },
+    { "name": "Machine Learning Specialization", "issuer": "DeepLearning.AI" }
+  ]
+}

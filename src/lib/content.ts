@@ -26,6 +26,8 @@ export function parseEntry(raw: string, type: EntryType, fallbackSlug: string): 
     status: data.status ? String(data.status) : undefined,
     github: data.github ? String(data.github) : undefined,
     demo: data.demo ? String(data.demo) : undefined,
+    video: data.video ? String(data.video) : undefined,
+    screenshots: Array.isArray(data.screenshots) ? data.screenshots.map(String) : [],
     content,
     readTime: readTime(content),
     diagrams: countDiagrams(content),

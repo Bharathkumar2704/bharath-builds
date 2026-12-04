@@ -4,8 +4,11 @@ import Link from "next/link";
 import {
   PenTool, Save, FileDown, Rocket, FolderOpen, FilePlus2, ImagePlus, Trash2, X, LogOut, Sparkles,
   Eye, Loader2, Square, Copy, CornerDownLeft, Replace, ExternalLink, Github, CheckCircle2, AlertCircle, Info,
+  FileUp, BarChart3,
 } from "lucide-react";
 import ArticleBody from "@/components/ArticleBody";
+import ThumbnailPicker from "./ThumbnailPicker";
+import { importFile } from "@/lib/importDoc";
 import { renderMarkdown } from "@/lib/markdown";
 import { BLOG_CATEGORIES, PROJECT_STATUSES, entryUrl, type Entry, type EntryMeta, type EntryType } from "@/lib/types";
 import { slugify, toMarkdownFile, today, readTime } from "@/lib/util";
@@ -13,14 +16,41 @@ import { slugify, toMarkdownFile, today, readTime } from "@/lib/util";
 type Status = { storage: "github" | "local" | "none"; repo: string | null; branch: string; ai: boolean; model: string; devBypass: boolean };
 type Form = {
   type: EntryType; title: string; slug: string; category: string; status: string; tags: string; summary: string;
-  date: string; cover: string; github: string; demo: string; featured: boolean; content: string;
+  date: string; cover: string; github: string; demo: string; video: string; screenshots: string[]; featured: boolean; content: string;
 };
+
+const PROJECT_TEMPLATE = `## The problem
+
+What problem does this solve, and for whom?
+
+## How it works
+
+\`\`\`mermaid
+flowchart LR
+    A[Data source] --> B[Ingest] --> C[(Storage)] --> D[Model / logic] --> E[App]
+\`\`\`
+
+## Tech stack and architecture
+
+- 
+
+## Results
+
+| Metric | Value |
+| :--- | :--- |
+| [TODO] | [TODO] |
+
+## What I learned / next steps
+
+- 
+`;
 type Toast = { id: number; msg: string; kind: "success" | "error" | "info"; link?: string };
 
 const AUTOSAVE_KEY = "studio_autosave_v1";
 const blank = (type: EntryType = "blog"): Form => ({
   type, title: "", slug: "", category: type === "blog" ? BLOG_CATEGORIES[1] : "AI Engineering", status: "Building",
-  tags: "", summary: "", date: today(), cover: "", github: "", demo: "", featured: false, content: "",
+  tags: "", summary: "", date: today(), cover: "", github: "", demo: "", video: "", screenshots: [], featured: false,
+  content: type === "project" ? PROJECT_TEMPLATE : "",
 });
 
 const input = "w-full px-3.5 py-2 rounded-xl bg-obsidian border border-slate-800 focus:border-cyan-500 text-sm text-white outline-none placeholder-slate-600";
@@ -56,9 +86,11 @@ export default function StudioApp() {
   const [aiTitle, setAiTitle] = useState("");
 
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const openEntryRef = useRef<((m: EntryMeta, force?: boolean) => void) | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const shotsRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const coverRef = useRef<HTMLInputElement>(null);
 
   const toast = useCallback((msg: string, kind: Toast["kind"] = "success", link?: string) => {
     const id = Date.now() + Math.random();
@@ -87,6 +119,15 @@ export default function StudioApp() {
   useEffect(() => {
     fetch("/api/studio/status").then((r) => r.json()).then(setStatus).catch(() => {});
     loadEntries();
+    const q = new URLSearchParams(window.location.search);
+    const edit = q.get("edit");
+    const fresh = q.get("new");
+    if (edit && /^(blog|project)\/[a-z0-9-]+$/.test(edit)) {
+      const [type, slug] = edit.split("/");
+      openEntryRef.current?.({ type, slug } as EntryMeta, true);
+      return;
+    }
+    if (fresh === "blog" || fresh === "project") setForm(blank(fresh));
     try {
       const saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || "null");
       if (saved?.form?.content || saved?.form?.title) setRestore(saved);
@@ -128,6 +169,7 @@ export default function StudioApp() {
     type: form.type, slug: form.slug || slugify(form.title), title: form.title, summary: form.summary, category: form.category,
     tags: tagList, date: form.date || today(), cover: form.cover || undefined, published, featured: form.featured,
     status: form.type === "project" ? form.status : undefined, github: form.github || undefined, demo: form.demo || undefined,
+    video: form.type === "project" ? form.video || undefined : undefined, screenshots: form.type === "project" ? form.screenshots : undefined,
     content: form.content,
   });
 
@@ -266,8 +308,8 @@ export default function StudioApp() {
     }
   }
 
-  const openEntry = async (m: EntryMeta) => {
-    if (dirty && !confirm("You have unsaved changes. Open another entry anyway?")) return;
+  const openEntry = async (m: EntryMeta, force = false) => {
+    if (!force && dirty && !confirm("You have unsaved changes. Open another entry anyway?")) return;
     setBusy("open");
     try {
       const r = await fetch(`/api/studio/entries/${m.type}/${m.slug}`, { cache: "no-store" });
@@ -277,6 +319,7 @@ export default function StudioApp() {
       setForm({
         type: e.type, title: e.title, slug: e.slug, category: e.category, status: e.status || "Building", tags: e.tags.join(", "),
         summary: e.summary, date: e.date, cover: e.cover || "", github: e.github || "", demo: e.demo || "", featured: !!e.featured,
+        video: e.video || "", screenshots: e.screenshots || [],
         content: e.content.replace(/^\n+/, ""),
       });
       setSlugTouched(true);
@@ -286,6 +329,59 @@ export default function StudioApp() {
       setRestore(null);
     } catch (e) {
       toast(`Couldn't open: ${(e as Error).message}`, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  openEntryRef.current = openEntry;
+
+  // ---------- import .md / .docx ----------
+  const uploadRaw = async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch("/api/studio/upload", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    setBlobMap((m) => ({ ...m, [j.url]: URL.createObjectURL(file) }));
+    return j.url as string;
+  };
+
+  const importDoc = async (file: File) => {
+    if (form.content.trim() && form.content !== PROJECT_TEMPLATE && !confirm("Replace the current content with the imported file?")) return;
+    setBusy("import");
+    try {
+      const { content, meta } = await importFile(file, uploadRaw);
+      setForm((f) => ({
+        ...f,
+        content: content.trim() + "\n",
+        title: typeof meta.title === "string" && !f.title ? meta.title : f.title,
+        slug: typeof meta.title === "string" && !f.title && !slugTouched ? slugify(meta.title) : f.slug,
+        summary: typeof meta.summary === "string" && !f.summary ? meta.summary : f.summary,
+        tags: Array.isArray(meta.tags) && !f.tags ? meta.tags.join(", ") : f.tags,
+        category: typeof meta.category === "string" ? meta.category : f.category,
+        cover: typeof meta.cover === "string" && !f.cover ? meta.cover : f.cover,
+      }));
+      setDirty(true);
+      toast(`Imported ${file.name}. Check the preview, then publish.`);
+    } catch (e) {
+      toast(`Import failed: ${(e as Error).message}`, "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const addScreenshots = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy("shots");
+    try {
+      const urls: string[] = [];
+      for (const f of Array.from(files).filter((f) => f.type.startsWith("image/")).slice(0, 8)) urls.push(await uploadRaw(f));
+      setForm((f) => ({ ...f, screenshots: [...f.screenshots, ...urls].slice(0, 12) }));
+      setDirty(true);
+      toast(`${urls.length} screenshot${urls.length === 1 ? "" : "s"} added.`);
+    } catch (e) {
+      toast(`Upload failed: ${(e as Error).message}`, "error");
     } finally {
       setBusy(null);
     }
@@ -412,6 +508,9 @@ export default function StudioApp() {
           <button onClick={() => newBlank()} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-300">
             <FilePlus2 className="w-3.5 h-3.5" /> New
           </button>
+          <Link href="/studio/insights" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-300">
+            <BarChart3 className="w-3.5 h-3.5" /> Insights
+          </Link>
           <button onClick={() => { setShowOpen(true); loadEntries(); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-xs font-medium text-slate-300">
             <FolderOpen className="w-3.5 h-3.5" /> Open
           </button>
@@ -467,6 +566,8 @@ export default function StudioApp() {
                   onClick={() => {
                     update("type", t);
                     update("category", t === "blog" ? BLOG_CATEGORIES[1] : "AI Engineering");
+                    if (t === "project" && !form.content.trim()) update("content", PROJECT_TEMPLATE);
+                    if (t === "blog" && form.content === PROJECT_TEMPLATE) update("content", "");
                   }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
                     form.type === t
@@ -528,30 +629,35 @@ export default function StudioApp() {
               )}
             </div>
             <div className="sm:col-span-2">
-              <label className={label}>Tags (comma-separated)</label>
-              <input className={`${input} font-mono text-xs`} value={form.tags} onChange={(e) => update("tags", e.target.value)} placeholder="AWS, Glue, PySpark, Athena" />
+              <label className={label}>{form.type === "project" ? "Tech stack (comma-separated)" : "Tags (comma-separated)"}</label>
+              <input className={`${input} font-mono text-xs`} value={form.tags} onChange={(e) => update("tags", e.target.value)} placeholder={form.type === "project" ? "Python, PySpark, AWS Glue, Claude, Next.js" : "AWS, Glue, PySpark, Athena"} />
             </div>
           </div>
 
           <div>
-            <label className={label}>Summary (shown on cards and in search results)</label>
-            <textarea className={`${input} resize-none`} rows={2} value={form.summary} onChange={(e) => update("summary", e.target.value)} placeholder="One or two sentences on what readers will learn." />
+            <label className={label}>{form.type === "project" ? "Short description (shown on the project card)" : "Summary (shown on cards and in search results)"}</label>
+            <textarea className={`${input} resize-none`} rows={2} value={form.summary} onChange={(e) => update("summary", e.target.value)} placeholder={form.type === "project" ? "What it is and what it does, in one or two lines." : "One or two sentences on what readers will learn."} />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className={label}>Date</label>
-              <input type="date" className={`${input} font-mono text-xs`} value={form.date} onChange={(e) => update("date", e.target.value)} />
-            </div>
             <div className="sm:col-span-2">
-              <label className={label}>Cover image</label>
-              <div className="flex items-center gap-1.5">
-                <input className={`${input} text-xs`} value={form.cover} onChange={(e) => update("cover", e.target.value)} placeholder="Upload, or paste an image URL" />
-                <button onClick={() => coverRef.current?.click()} className="p-2 rounded-xl bg-obsidian hover:bg-slate-800 border border-slate-700 shrink-0" title="Upload cover">
-                  <ImagePlus className="w-4 h-4 text-cyan-400" />
-                </button>
-                <input ref={coverRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f, true); e.target.value = ""; }} />
+              <label className={label}>Thumbnail</label>
+              <ThumbnailPicker
+                value={form.cover}
+                previewSrc={form.cover ? blobMap[form.cover] : undefined}
+                title={form.title}
+                label={form.type === "project" ? form.status : form.category}
+                seed={form.slug || slugify(form.title || "untitled")}
+                onUpload={async (f) => { await uploadImage(f, true); }}
+                onClear={() => update("cover", "")}
+              />
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className={label}>Date</label>
+                <input type="date" className={`${input} font-mono text-xs`} value={form.date} onChange={(e) => update("date", e.target.value)} />
               </div>
+              <p className="text-[11px] text-slate-500 leading-relaxed">No thumbnail? A cover is generated from the title in your palette.</p>
             </div>
           </div>
 
@@ -571,8 +677,36 @@ export default function StudioApp() {
                 <label className={label}>Live demo URL</label>
                 <input className={`${input} text-xs`} value={form.demo} onChange={(e) => update("demo", e.target.value)} placeholder="https://…" />
               </div>
+              <div className="sm:col-span-3">
+                <label className={label}>Demo video URL (YouTube, Loom…)</label>
+                <input className={`${input} text-xs`} value={form.video} onChange={(e) => update("video", e.target.value)} placeholder="https://www.loom.com/share/…" />
+              </div>
+              <div className="sm:col-span-3">
+                <label className={label}>Screenshots</label>
+                <div className="flex flex-wrap gap-2">
+                  {form.screenshots.map((u) => (
+                    <div key={u} className="relative w-28 aspect-video rounded-lg overflow-hidden border border-slate-800 group">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={blobMap[u] || u} alt="" className="w-full h-full object-cover" />
+                      <button onClick={() => update("screenshots", form.screenshots.filter((x) => x !== u))} className="absolute top-1 right-1 p-0.5 rounded bg-obsidian/80 text-rose-300 opacity-0 group-hover:opacity-100" title="Remove"><X className="w-3 h-3" /></button>
+                    </div>
+                  ))}
+                  <button onClick={() => shotsRef.current?.click()} disabled={busy === "shots"} className="w-28 aspect-video rounded-lg border border-dashed border-slate-700 hover:border-cyan-400/60 text-slate-400 hover:text-cyan-300 flex flex-col items-center justify-center text-[11px]">
+                    {busy === "shots" ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />} Add
+                  </button>
+                  <input ref={shotsRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addScreenshots(e.target.files); e.target.value = ""; }} />
+                </div>
+              </div>
             </div>
           )}
+
+          <div className="flex items-center justify-between gap-2">
+            <label className={label + " mb-0"}>{form.type === "project" ? "Full description" : "Content"}</label>
+            <button onClick={() => importRef.current?.click()} disabled={busy === "import"} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200">
+              {busy === "import" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileUp className="w-3.5 h-3.5 text-cyan-400" />} Import .md / .docx
+            </button>
+            <input ref={importRef} type="file" accept=".md,.markdown,.txt,.docx" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importDoc(f); e.target.value = ""; }} />
+          </div>
 
           {/* Formatting toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-obsidian border border-slate-800">
@@ -618,14 +752,14 @@ export default function StudioApp() {
         </div>
 
         {/* RIGHT: preview / AI writer */}
-        <div className="bg-elevated border border-slate-800 rounded-2xl flex flex-col overflow-hidden min-w-0">
+        <div className="bg-elevated border border-slate-800 rounded-2xl flex flex-col overflow-hidden min-w-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)]">
           <div className="px-3 py-2 border-b border-slate-800 bg-obsidian/70 flex items-center justify-between gap-2">
             <div className="inline-flex p-1 rounded-xl bg-obsidian border border-slate-800">
               <button onClick={() => setTab("preview")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${tab === "preview" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"}`}>
                 <Eye className="w-3.5 h-3.5 text-cyan-400" /> Live preview
               </button>
               <button onClick={() => setTab("ai")} className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${tab === "ai" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-slate-200"}`}>
-                <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> AI writer
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" /> Help me write
                 {aiBusy && <Loader2 className="w-3 h-3 animate-spin" />}
               </button>
             </div>

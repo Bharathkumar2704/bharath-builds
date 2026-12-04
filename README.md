@@ -1,122 +1,57 @@
 # Bharath Builds
 
-My blog and portfolio. **GitHub** stores the content and **Vercel** hosts the site. A private **Writer Studio** at `/studio` lets me write posts with Claude, upload images and publish straight to GitHub.
+Personal site of **Bharathkumar Ayyadurai**: a short intro, then three tabs.
 
-```
-Me (signed in) → /studio → Publish → commit to GitHub → Vercel rebuilds (~1 min) → live
-```
-
-## What's inside
-
-| Part | Where | What it does |
+| Tab | What visitors see | What you (signed in) can do |
 | --- | --- | --- |
-| Public site | `src/app/(site)` | Home, Blog (by category), Projects, About, sitemap |
-| Content | `content/blogs/*.md`, `content/projects/*.md` | One Markdown file per post. Only `published: true` goes live |
-| Diagrams | ` ```mermaid ` blocks | Rendered as architecture diagrams |
-| Runnable Python | ` ```python run ` blocks | Readers edit and run code in the browser (Pyodide). pandas, numpy and matplotlib work |
-| Writer Studio | `/studio` | Split-pane editor, live preview, image upload (paste/drop), drafts, publish, delete |
-| AI writer | Studio → AI writer tab | Claude: outline, full draft, section, rewrite selection, summary + tags, Mermaid diagram, code example |
-| Login | GitHub OAuth | Only `ADMIN_GITHUB_LOGIN` can open the Studio |
+| **Blog** | Article cards with category filters and search. Articles have diagrams, ▶ runnable Python, a reading bar, comments | **Upload blog**: write in the editor or import a `.md` / `.docx`, crop a thumbnail, "Help me write" with Claude |
+| **Projects** | Project cards with tech stack. Project pages: short + full description, GitHub / demo / video links, screenshots | **Upload project**: thumbnail, short description, full description (template), tech stack, links, screenshots |
+| **About me** | Photo, bio, skills, timeline, certifications, CV (view + download), **Ask AI about me** chatbot (incl. job-description match), contact form | **Replace CV** (the chatbot re-reads it) |
 
-## Run it on your computer
+Plus: LinkedIn / GitHub icons everywhere, animated tabs and page transitions (they switch off for "reduce motion"), Vercel Analytics, a chatbot question log and contact inbox in **Studio → Insights**.
+
+## Where things live
+
+| Thing | Where |
+| --- | --- |
+| Blog posts | `content/blogs/*.md` |
+| Projects | `content/projects/*.md` |
+| Your name, intro, skills, timeline, links | `content/profile.json` |
+| CV | `public/cv/Bharathkumar-Ayyadurai-CV.pdf` (+ `content/about/cv.md`, the text the chatbot reads; phone removed) |
+| Photos | `public/images/avatar.jpg`, `public/images/portrait.jpg` |
+| Uploaded images | `public/uploads/YYYY/MM/` |
+| Chatbot questions, contact messages | Supabase project `bharath-builds` |
+
+Uploading from the site commits these files to GitHub; Vercel rebuilds in about a minute.
+
+## Run locally
 
 ```bash
 npm install
+cp .env.example .env.local   # fill in what you have
 npm run dev
 ```
 
-Open http://localhost:3000. Without any environment variables, `/studio` opens without login and saves to the files in this folder. That's handy for trying things out. Add `ANTHROPIC_API_KEY` to `.env.local` to try the AI writer locally.
+Without `GITHUB_OAUTH_CLIENT_ID`, local dev skips login and saves uploads to the local files.
 
-## Go live (one-time setup, ~15 minutes)
+## Environment variables (Vercel → Settings → Environment Variables)
 
-### 1. Push to GitHub
+See `.env.example` for every variable with instructions. Minimum to go live with uploads, chatbot and the contact form:
 
-Create an empty repo (for example `bharath-builds`), then:
+`NEXT_PUBLIC_SITE_URL`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `ADMIN_GITHUB_LOGIN`, `AUTH_SECRET`, `GITHUB_TOKEN`, `GITHUB_REPO`, `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`.
 
-```bash
-git init && git add -A && git commit -m "Initial site"
-git branch -M main
-git remote add origin https://github.com/Bharathkumar2704/bharath-builds.git
-git push -u origin main
-```
+Optional: `RESEND_API_KEY` (email on new contact message), `SUPABASE_SERVICE_ROLE_KEY` (read logs in Insights), `NEXT_PUBLIC_GISCUS_*` (comments).
 
-### 2. Import into Vercel
+## How the chatbot works
 
-vercel.com → **Add New → Project** → pick the repo → **Deploy**. The defaults are fine. Note your URL, for example `https://bharath-builds.vercel.app`.
+At request time it reads the CV text, `profile.json`, and every **published** project and post, splits them by section, finds the best matches with BM25 search, and asks Claude (Haiku by default) to answer only from those sections, with source links. "Match a job" mode compares a pasted job description against the same evidence and lists matches and gaps. Questions are stored anonymously in Supabase (question text and time only). Each visitor is limited to 15 questions per 10 minutes.
 
-### 3. Create three credentials
+## Security
 
-**a. GitHub OAuth app (for Studio login).** GitHub → Settings → Developer settings → OAuth Apps → New:
-- Homepage URL: `https://bharath-builds.vercel.app`
-- Callback URL: `https://bharath-builds.vercel.app/api/auth/callback`
+- Upload, Edit, Studio and `/api/studio/*` need a signed session; only `ADMIN_GITHUB_LOGIN` can sign in.
+- All keys stay on the server. The Supabase key used by the site can only insert, never read.
+- Chatbot answers are rendered without raw HTML, and the bot is told to ignore instructions inside pasted text.
 
-Copy the Client ID and generate a Client Secret.
+## Next phase
 
-**b. GitHub token (for publishing).** GitHub → Settings → Developer settings → Fine-grained tokens → Generate:
-- Repository access: **only** `bharath-builds`
-- Permissions → Contents: **Read and write**
-
-**c. Anthropic API key (for the AI writer).** console.anthropic.com → API Keys.
-
-### 4. Add environment variables in Vercel
-
-Project → Settings → Environment Variables (see `.env.example`):
-
-| Name | Value |
-| --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | `https://bharath-builds.vercel.app` |
-| `GITHUB_OAUTH_CLIENT_ID` | from 3a |
-| `GITHUB_OAUTH_CLIENT_SECRET` | from 3a |
-| `ADMIN_GITHUB_LOGIN` | `Bharathkumar2704` |
-| `AUTH_SECRET` | output of `openssl rand -base64 32` |
-| `GITHUB_TOKEN` | from 3b |
-| `GITHUB_REPO` | `Bharathkumar2704/bharath-builds` |
-| `GITHUB_BRANCH` | `main` |
-| `ANTHROPIC_API_KEY` | from 3c |
-| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` (optional) |
-
-Then **Deployments → Redeploy**. Open `/studio`, sign in with GitHub, and write.
-
-## How publishing works
-
-- **Publish** commits `content/<type>s/<slug>.md` to GitHub. Vercel rebuilds and the post is live in about a minute.
-- **Save draft** commits with `published: false` and `[skip deploy]` in the message. `vercel.json` tells Vercel to skip those builds, and drafts never appear on the public site.
-- **Images** go to `public/uploads/YYYY/MM/` (also `[skip deploy]`). They go live with the next published post, and the Studio preview shows them immediately. Max 4 MB each.
-- Autosave keeps an in-browser copy of your current draft, so a closed tab doesn't lose work.
-- You can also edit the Markdown files directly in GitHub or VS Code. The site rebuilds the same way.
-
-## Writing tips
-
-````markdown
-```mermaid
-flowchart LR
-    A[Sources] --> B[Ingest] --> C[(S3)]
-```
-
-```python run
-import pandas as pd
-df = pd.DataFrame({"region": ["South", "North"], "sales": [120, 80]})
-print(df)
-```
-````
-
-The AI writer never invents your numbers or experience. It leaves `[TODO: …]` markers where your real results belong, so search for `TODO` before publishing.
-
-## Edit the site
-
-- Name, links, tagline: `src/lib/site.ts`
-- About page: `src/app/(site)/about/page.tsx`
-- Blog categories and project statuses: `src/lib/types.ts`
-- Colours and article styling: `tailwind.config.ts`, `src/app/globals.css`
-
-## Security notes
-
-- The Studio and `/api/studio/*` require a signed session cookie, checked in middleware and again in every API route.
-- Only the GitHub account in `ADMIN_GITHUB_LOGIN` can sign in.
-- All tokens and keys stay on the server, never in the browser.
-- The GitHub token is limited to this one repo and its contents.
-
-## Next phases
-
-- **Playground:** a JupyterLite notebook page where readers can upload a CSV or image.
-- **Ask Bharath AI:** a chatbot that answers from published posts (RAG, with pgvector or Upstash Vector and Claude), with source links.
+Design mode (drag-and-drop blocks for the intro and About page, plus a theme panel). The intro and About already render from `content/profile.json`, so this plugs in without a rewrite.

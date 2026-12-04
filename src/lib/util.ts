@@ -49,6 +49,8 @@ export function toMarkdownFile(e: Entry) {
     if (e.status) fm.status = e.status;
     if (e.github) fm.github = e.github;
     if (e.demo) fm.demo = e.demo;
+    if (e.video) fm.video = e.video;
+    if (e.screenshots?.length) fm.screenshots = e.screenshots;
   }
   const yaml = Object.entries(fm)
     .map(([k, v]) => `${k}: ${yamlValue(v)}`)

@@ -424,7 +424,7 @@ export default function StudioApp() {
 
   // ---------- AI writer ----------
   const runAi = async (action: string, extra: Record<string, unknown> = {}) => {
-    if (!status?.ai) return toast("Add ANTHROPIC_API_KEY to enable the AI writer.", "error");
+    if (!status?.ai) return toast("Add a free GEMINI_API_KEY or GROQ_API_KEY to enable Help me write.", "error");
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -763,7 +763,7 @@ export default function StudioApp() {
                 {aiBusy && <Loader2 className="w-3 h-3 animate-spin" />}
               </button>
             </div>
-            <span className="text-[11px] font-mono text-slate-500 truncate hidden sm:block">{tab === "ai" ? `Claude • ${status?.model || ""}` : filePath}</span>
+            <span className="text-[11px] font-mono text-slate-500 truncate hidden sm:block">{tab === "ai" ? `AI • ${status?.model || ""}` : filePath}</span>
           </div>
 
           {tab === "preview" ? (
@@ -873,7 +873,7 @@ function AiPanel(p: AiProps) {
     <div className="flex-1 overflow-y-auto p-4 space-y-3 max-h-[calc(100vh-14rem)]">
       {!p.status?.ai && (
         <div className="px-3 py-2 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200">
-          Add <code>ANTHROPIC_API_KEY</code> to your environment variables to turn on the AI writer.
+          Add a free <code>GEMINI_API_KEY</code> (Google AI Studio) or <code>GROQ_API_KEY</code> to turn on Help me write.
         </div>
       )}
 

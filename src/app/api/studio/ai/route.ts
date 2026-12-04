@@ -1,6 +1,6 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse, type NextRequest } from "next/server";
 import { requireOwner, jsonError } from "@/lib/server/session";
+import { aiConfigured, generateText, streamText, toStream } from "@/lib/server/llm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -65,21 +65,19 @@ function buildPrompt(action: Action, b: Record<string, unknown>) {
 export async function POST(req: NextRequest) {
   const denied = await requireOwner(req);
   if (denied) return denied;
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: "Add ANTHROPIC_API_KEY in Vercel (or .env.local) to use the AI writer." }, { status: 503 });
+  if (!aiConfigured()) {
+    return NextResponse.json({ error: "Add a free GEMINI_API_KEY or GROQ_API_KEY in Vercel to use Help me write." }, { status: 503 });
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const action = body.action as Action;
-  const model = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
-  const client = new Anthropic();
 
   // Summary, tags and SEO come back as JSON in one non-streaming call.
   if (action === "meta") {
     try {
-      const msg = await client.messages.create({
-        model,
-        max_tokens: 800,
+      const text = await generateText({
         system: SYSTEM,
+        maxTokens: 800,
+        purpose: "write",
         messages: [
           {
             role: "user",
@@ -87,7 +85,6 @@ export async function POST(req: NextRequest) {
           },
         ],
       });
-      const text = msg.content.map((c) => (c.type === "text" ? c.text : "")).join("");
       const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
       return NextResponse.json(json);
     } catch (e) {
@@ -99,34 +96,14 @@ export async function POST(req: NextRequest) {
   if (!prompt) return NextResponse.json({ error: "Unknown action." }, { status: 400 });
 
   try {
-    const stream = client.messages.stream({
-      model,
-      max_tokens: action === "draft_post" ? 8000 : 3000,
+    const gen = streamText({
       system: SYSTEM,
+      maxTokens: action === "draft_post" ? 6000 : 2500,
+      purpose: "write",
       messages: [{ role: "user", content: prompt }],
+      signal: req.signal,
     });
-    const encoder = new TextEncoder();
-    const readable = new ReadableStream<Uint8Array>({
-      start(controller) {
-        let closed = false;
-        const close = () => {
-          if (!closed) {
-            closed = true;
-            controller.close();
-          }
-        };
-        stream.on("text", (t) => !closed && controller.enqueue(encoder.encode(t)));
-        stream.on("error", (err) => {
-          if (!closed) controller.enqueue(encoder.encode(`\n\n[AI error: ${err.message}]`));
-          close();
-        });
-        stream.on("abort", close);
-        stream.on("end", close);
-      },
-      cancel() {
-        stream.abort();
-      },
-    });
+    const readable = toStream(gen, (err) => `[AI unavailable: ${err.message.slice(0, 300)}]`);
     return new Response(readable, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   } catch (e) {
     return jsonError(e);

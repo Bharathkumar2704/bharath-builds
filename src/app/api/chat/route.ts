@@ -1,9 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse, type NextRequest } from "next/server";
 import { search, catalog, getChunks, type Chunk } from "@/lib/server/knowledge";
 import { insertRow } from "@/lib/server/supabase";
 import { rateLimited, clientIp } from "@/lib/server/ratelimit";
 import { profile } from "@/lib/profile";
+import { aiConfigured, streamText, toStream, type Msg } from "@/lib/server/llm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -29,17 +29,27 @@ Format:
 Keep it under 300 words.`;
 
 function contextBlock(chunks: Chunk[]) {
-  return chunks.map((c, i) => `[${i + 1}] ${c.title} › ${c.section} (${c.url})\n${c.text}`).join("\n\n---\n\n");
+  // Kept compact so answers fit comfortably in free-tier token limits.
+  return chunks.map((c, i) => `[${i + 1}] ${c.title} › ${c.section} (${c.url})\n${c.text.slice(0, 1500)}`).join("\n\n---\n\n");
+}
+
+/** No AI available (no key, or the free daily limit is used up): show the best-matching sections instead. */
+function retrievalAnswer(found: Chunk[], note: string) {
+  const top = found.filter((c) => c.kind !== "profile" || found.length < 3).slice(0, 4);
+  if (!top.length) return `${note} I couldn't find anything on that in my CV, projects or posts. Try the contact form or LinkedIn.`;
+  const bullets = top
+    .map((c) => {
+      const text = c.text.replace(/```[\s\S]*?```/g, " ").replace(/[#*`|>]/g, " ").replace(/\s+/g, " ").trim();
+      return `- **${c.title}** (${c.section}): ${text.slice(0, 220)}${text.length > 220 ? "…" : ""}`;
+    })
+    .join("\n");
+  return `${note} Here are the most relevant parts of my CV, projects and posts:\n\n${bullets}`;
 }
 
 export async function POST(req: NextRequest) {
   if (rateLimited(`chat:${clientIp(req)}`, 15, 10 * 60 * 1000)) {
     return NextResponse.json({ error: "You've asked a lot of questions quickly. Try again in a few minutes." }, { status: 429 });
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return NextResponse.json({ error: "The assistant isn't switched on yet. Use the contact form instead." }, { status: 503 });
-  }
-
   const body = await req.json().catch(() => ({}));
   const mode = body.mode === "jd_match" ? "jd_match" : "chat";
   const question = String(body.question || "").trim().slice(0, mode === "jd_match" ? 8000 : 1000);
@@ -52,7 +62,7 @@ export async function POST(req: NextRequest) {
   // Retrieval: profile basics always, plus the best-matching sections.
   const all = getChunks();
   const base = all.filter((c) => c.id === "profile");
-  const found = search(mode === "jd_match" ? question : `${question} ${history.map((h: { content: string }) => h.content).join(" ").slice(-500)}`, mode === "jd_match" ? 14 : 8);
+  const found = search(mode === "jd_match" ? question : `${question} ${history.map((h: { content: string }) => h.content).join(" ").slice(-500)}`, mode === "jd_match" ? 10 : 6);
   const extra = mode === "jd_match" ? all.filter((c) => c.id.startsWith("exp-")) : [];
   const chunks = [...new Map([...base, ...extra, ...found].map((c) => [c.id, c])).values()];
 
@@ -64,7 +74,7 @@ export async function POST(req: NextRequest) {
       ? `${JD_TASK}\n\n<job_description>\n${question}\n</job_description>`
       : `<question>\n${question}\n</question>`;
 
-  const messages: Anthropic.MessageParam[] = [
+  const messages: Msg[] = [
     ...history,
     {
       role: "user",
@@ -77,42 +87,18 @@ export async function POST(req: NextRequest) {
   // Log the question (anonymous). Never blocks the answer.
   insertRow("chat_questions", { mode, question: question.slice(0, 8000), sources: sources.map((s) => s.url) }).catch(() => {});
 
-  const client = new Anthropic();
-  const stream = client.messages.stream({
-    model: process.env.CHAT_MODEL || "claude-haiku-5-5",
-    max_tokens: mode === "jd_match" ? 1200 : 700,
-    system: SYSTEM,
-    messages,
+  const headers = {
+    "Content-Type": "text/plain; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Sources": encodeURIComponent(JSON.stringify(sources)),
+  };
+  if (!aiConfigured()) {
+    return new Response(retrievalAnswer(found, "(The AI assistant is offline right now.)"), { headers });
+  }
+  const gen = streamText({ system: SYSTEM, messages, maxTokens: mode === "jd_match" ? 1200 : 700, purpose: "chat", signal: req.signal });
+  const readable = toStream(gen, (err) => {
+    console.error("[chat] all providers failed:", err.message);
+    return retrievalAnswer(found, "(The AI assistant has reached its free daily limit.)");
   });
-
-  const encoder = new TextEncoder();
-  const readable = new ReadableStream<Uint8Array>({
-    start(controller) {
-      let closed = false;
-      const close = () => {
-        if (!closed) {
-          closed = true;
-          controller.close();
-        }
-      };
-      stream.on("text", (t) => !closed && controller.enqueue(encoder.encode(t)));
-      stream.on("error", () => {
-        if (!closed) controller.enqueue(encoder.encode("\n\nSorry, something went wrong. Please try again or use the contact form."));
-        close();
-      });
-      stream.on("abort", close);
-      stream.on("end", close);
-    },
-    cancel() {
-      stream.abort();
-    },
-  });
-
-  return new Response(readable, {
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Sources": encodeURIComponent(JSON.stringify(sources)),
-    },
-  });
+  return new Response(readable, { headers });
 }

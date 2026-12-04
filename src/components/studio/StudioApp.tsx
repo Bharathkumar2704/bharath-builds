@@ -356,7 +356,12 @@ export default function StudioApp() {
         ...f,
         content: content.trim() + "\n",
         title: typeof meta.title === "string" && !f.title ? meta.title : f.title,
-        slug: typeof meta.title === "string" && !f.title && !slugTouched ? slugify(meta.title) : f.slug,
+        slug:
+          typeof meta.slug === "string" && /^[a-z0-9-]+$/.test(meta.slug) && !slugTouched
+            ? meta.slug
+            : typeof meta.title === "string" && !f.title && !slugTouched
+              ? slugify(meta.title)
+              : f.slug,
         summary: typeof meta.summary === "string" && !f.summary ? meta.summary : f.summary,
         tags: Array.isArray(meta.tags) && !f.tags ? meta.tags.join(", ") : f.tags,
         category: typeof meta.category === "string" ? meta.category : f.category,

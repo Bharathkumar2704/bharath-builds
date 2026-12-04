@@ -34,8 +34,10 @@ export function loadPyodideOnce(): Promise<Pyodide> {
 }
 
 const PRELUDE = `
-import os, sys, io, base64
+import os, sys, io, base64, warnings
 os.environ["MPLBACKEND"] = "AGG"
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+warnings.filterwarnings("ignore", category=FutureWarning)
 `;
 
 const COLLECT_FIGURES = `
@@ -61,12 +63,13 @@ export interface RunResult {
 export async function runPython(code: string, onStatus?: (s: string) => void): Promise<RunResult> {
   onStatus?.("Loading Python (first run takes a few seconds)…");
   const py = await loadPyodideOnce();
+  onStatus?.("Installing packages (first run only)…");
+  // Keep package download messages out of the reader's output.
+  await py.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: () => {} });
   let stdout = "";
   let stderr = "";
   py.setStdout({ batched: (s: string) => (stdout += s + "\n") });
   py.setStderr({ batched: (s: string) => (stderr += s + "\n") });
-  onStatus?.("Installing packages…");
-  await py.loadPackagesFromImports(code);
   onStatus?.("Running…");
   await py.runPythonAsync(PRELUDE);
   let result: string | undefined;

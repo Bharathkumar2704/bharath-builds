@@ -1,39 +1,22 @@
 "use client";
 import { useRef, useState } from "react";
 import { motion } from "motion/react";
-import { Download, FileText, Briefcase, GraduationCap, Award, Upload, Loader2, Eye, EyeOff } from "lucide-react";
+import { Download, FileText, Briefcase, GraduationCap, Award, Upload, Eye, EyeOff } from "lucide-react";
 import { profile } from "@/lib/profile";
 import Reveal from "../Reveal";
 import Social from "../Social";
 import Chatbot from "./Chatbot";
 import ContactForm from "./ContactForm";
+import { useCvUpdater } from "./CvUpdater";
 
 export default function AboutPanel({ owner }: { owner: boolean }) {
   const [showCv, setShowCv] = useState(false);
-  const [cvBusy, setCvBusy] = useState(false);
-  const [cvMsg, setCvMsg] = useState("");
   const cvRef = useRef<HTMLInputElement>(null);
-
-  const replaceCv = async (file: File) => {
-    if (file.type !== "application/pdf") return setCvMsg("Choose a PDF file.");
-    setCvBusy(true);
-    setCvMsg("");
-    try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const r = await fetch("/api/studio/cv", { method: "POST", body: fd });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error);
-      setCvMsg("CV replaced. The site and the chatbot update after the redeploy (about a minute).");
-    } catch (e) {
-      setCvMsg(`Upload failed: ${(e as Error).message}`);
-    } finally {
-      setCvBusy(false);
-    }
-  };
+  const cv = useCvUpdater();
 
   return (
     <div className="space-y-14">
+      {cv.modal}
       {/* Bio */}
       <section className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-10 items-start">
         <Reveal>
@@ -66,15 +49,14 @@ export default function AboutPanel({ owner }: { owner: boolean }) {
               </button>
               {owner && (
                 <>
-                  <button onClick={() => cvRef.current?.click()} disabled={cvBusy} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-semibold disabled:opacity-60">
-                    {cvBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Replace CV
+                  <button onClick={() => cvRef.current?.click()} className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-semibold">
+                    <Upload className="w-4 h-4" /> Update CV
                   </button>
-                  <input ref={cvRef} type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) replaceCv(f); e.target.value = ""; }} />
+                  <input ref={cvRef} type="file" accept="application/pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) cv.start(f); e.target.value = ""; }} />
                 </>
               )}
               <Social withEmail />
             </div>
-            {cvMsg && <p className="mt-3 text-xs text-emerald-300">{cvMsg}</p>}
           </Reveal>
         </div>
       </section>
@@ -124,7 +106,7 @@ export default function AboutPanel({ owner }: { owner: boolean }) {
         </Reveal>
         <ol className="relative border-l border-slate-800 ml-3 space-y-8">
           {profile.experience.map((x, i) => {
-            const edu = /msc|bachelor/i.test(x.role);
+            const edu = /msc|bachelor|master|degree|university/i.test(x.role + x.company);
             return (
               <Reveal key={i} delay={0.05 * i}>
                 <li className="ml-6">

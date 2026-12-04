@@ -6,7 +6,7 @@ Personal site of **Bharathkumar Ayyadurai**: a short intro, then three tabs.
 | --- | --- | --- |
 | **Blog** | Article cards with category filters and search. Articles have diagrams, ▶ runnable Python, a reading bar, comments | **Upload blog**: write in the editor or import a `.md` / `.docx`, crop a thumbnail, "Help me write" (free AI) |
 | **Projects** | Project cards with tech stack. Project pages: short + full description, GitHub / demo / video links, screenshots | **Upload project**: thumbnail, short description, full description (template), tech stack, links, screenshots |
-| **About me** | Photo, bio, skills, timeline, certifications, CV (view + download), **Ask AI about me** chatbot (incl. job-description match), contact form | **Replace CV** (the chatbot re-reads it) |
+| **About me** | Photo, bio, skills, timeline, certifications, CV (view + download), **Ask AI about me** chatbot (incl. job-description match), contact form | **Update CV**: the free AI reads the new PDF and rewrites the intro, numbers, skills, timeline and certifications; you preview, then publish |
 
 Plus: LinkedIn / GitHub icons everywhere, animated tabs and page transitions (they switch off for "reduce motion"), Vercel Analytics, a chatbot question log and contact inbox in **Studio → Insights**.
 
